@@ -1,22 +1,29 @@
 import express from 'express';
+import mongoose from 'mongoose';
 import Product from '../models/Product.js';
-import { authenticateJWT, requireAdmin } from '../middleware/auth.js';
+import { authenticateJWT, optionalAuth, requireAdmin } from '../middleware/auth.js';
 import { asyncHandler } from '../middleware/errorHandler.js';
 import logger from '../utils/logger.js';
 
 const router = express.Router();
+
+// Admin forms may only set catalogue fields (ratings, ids and timestamps are system-managed)
+const pickProductFields = (body = {}) => {
+  const { _id, __v, rating, numReviews, createdAt, updatedAt, ...rest } = body;
+  return rest;
+};
 
 // GET /api/products - List all active products
 router.get('/', asyncHandler(async (req, res) => {
   const { category, search } = req.query;
   const query = { isActive: true };
 
-  if (category) {
+  if (typeof category === 'string' && category) {
     query.category = category;
   }
 
-  if (search) {
-    query.$text = { $search: search };
+  if (typeof search === 'string' && search) {
+    query.$text = { $search: search.slice(0, 100) };
   }
 
   const products = await Product.find(query).sort({ createdAt: -1 });
@@ -30,9 +37,12 @@ router.get('/admin', authenticateJWT, requireAdmin, asyncHandler(async (req, res
 }));
 
 // GET /api/products/:id - Get single product
-router.get('/:id', asyncHandler(async (req, res) => {
-  const product = await Product.findById(req.params.id);
-  if (!product) {
+router.get('/:id', optionalAuth, asyncHandler(async (req, res) => {
+  const { id } = req.params;
+  // Accept the Mongo id or the slug; anything else is a plain 404 (not a cast error / 500)
+  const product = (mongoose.Types.ObjectId.isValid(id) && await Product.findById(id))
+    || await Product.findOne({ slug: String(id).toLowerCase() });
+  if (!product || (!product.isActive && !req.user?.isAdmin)) {
     return res.status(404).json({ error: 'Product not found' });
   }
   res.json(product);
@@ -41,7 +51,7 @@ router.get('/:id', asyncHandler(async (req, res) => {
 // POST /api/products - Create new product - Admin only
 router.post('/', authenticateJWT, requireAdmin, asyncHandler(async (req, res) => {
   try {
-    const product = new Product(req.body);
+    const product = new Product(pickProductFields(req.body));
     await product.save();
     res.status(201).json(product);
   } catch (error) {
@@ -55,8 +65,8 @@ router.put('/:id', authenticateJWT, requireAdmin, asyncHandler(async (req, res) 
   try {
     const product = await Product.findByIdAndUpdate(
       req.params.id,
-      req.body,
-      { new: true, runValidators: true }
+      pickProductFields(req.body),
+      { returnDocument: 'after', runValidators: true }
     );
 
     if (!product) {
@@ -75,7 +85,7 @@ router.delete('/:id', authenticateJWT, requireAdmin, asyncHandler(async (req, re
   const product = await Product.findByIdAndUpdate(
     req.params.id,
     { isActive: false },
-    { new: true }
+    { returnDocument: 'after' }
   );
 
   if (!product) {

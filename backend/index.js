@@ -8,7 +8,7 @@ import cors from "cors";
 import helmet from "helmet";
 import cookieParser from 'cookie-parser';
 import rateLimit from "express-rate-limit";
-import mongoSanitize from "express-mongo-sanitize";
+import { mongoSanitize } from "./middleware/sanitize.js";
 import mongoose from "mongoose";
 import orderRoutes from './routes/orders.js';
 import authRoutes from './routes/auth.js';
@@ -21,6 +21,8 @@ import productRoutes from './routes/products.js';
 import analyticsRoutes from './routes/analytics.js';
 import reviewRoutes from './routes/reviewRoutes.js';
 import contactRoutes from './routes/contact.js';
+import paymentRoutes from './routes/payments.js';
+import pushRoutes from './routes/push.js';
 import { connectDatabase } from './config/db.js';
 import { globalErrorHandler } from './middleware/errorHandler.js';
 import logger from './utils/logger.js';
@@ -39,7 +41,16 @@ logger.info('startup', 'Environment loaded', {
   SENDGRID_API_KEY: !!process.env.SENDGRID_API_KEY,
 });
 
+const isProd = process.env.NODE_ENV === 'production';
+if (isProd && (process.env.JWT_SECRET || '').length < 32) {
+  logger.error('startup', 'JWT_SECRET must be set to a random value of at least 32 characters in production');
+  process.exit(1);
+}
+
 const app = express();
+app.disable('x-powered-by');
+// Render/Vercel sit behind a proxy: without this every visitor shares one IP and the rate limiters are useless
+if (isProd) app.set('trust proxy', 1);
 
 // --- CORS origins via environment variable ---
 const envOrigins = process.env.CORS_ORIGINS
@@ -90,8 +101,9 @@ app.use(cors({
 
     const cleanOrigin = origin.replace(/\/+$/, '');
 
-    // Allow exact matches in allowed origins list OR any Vercel preview URL (*.vercel.app)
-    const isAllowed = allowedOrigins.includes(cleanOrigin) || /\.vercel\.app$/.test(cleanOrigin);
+    // Exact matches only. (A *.vercel.app wildcard would let anyone's Vercel site make credentialed calls;
+    // list preview URLs in CORS_ORIGINS if you need them.)
+    const isAllowed = allowedOrigins.includes(cleanOrigin);
 
     if (isAllowed) {
       return callback(null, true);
@@ -102,10 +114,16 @@ app.use(cors({
   },
   credentials: true,
   methods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'OPTIONS'],
-  allowedHeaders: ['Content-Type', 'Authorization']
+  allowedHeaders: ['Content-Type', 'Authorization', 'X-Razorpay-Signature']
 }));
 
-app.use(express.json({ limit: '10mb' }));
+app.use(express.json({
+  limit: '1mb',
+  // Keep the raw bytes of gateway webhooks: their signatures are computed over the exact body
+  verify: (req, _res, buf) => {
+    if (req.originalUrl.startsWith('/api/payments/') && req.originalUrl.includes('/webhook')) req.rawBody = buf;
+  },
+}));
 app.use(cookieParser());
 app.use(mongoSanitize());
 
@@ -139,6 +157,8 @@ app.get('/api/health', (req, res) => {
 // API routes — auth routes get stricter rate limiting
 app.use('/api/auth', authLimiter, authRoutes);
 app.use('/api/orders', orderRoutes);
+app.use('/api/payments', paymentRoutes);
+app.use('/api/push', pushRoutes);
 app.use('/api/user', userRoutes);
 app.use('/api/newsletter', newsletterRoutes);
 app.use('/api/webhooks', webhookRoutes);
@@ -148,6 +168,10 @@ app.use('/api/products', productRoutes);
 app.use('/api/analytics', analyticsRoutes);
 app.use('/api/products/:productId/reviews', reviewRoutes);
 app.use('/api/contact', contactRoutes);
+
+// Unknown API paths are a clean JSON 404 (never an HTML page or a stack trace)
+app.use('/api', (req, res) => res.status(404).json({ error: 'Not found' }));
+app.use((req, res) => res.status(404).type('text/plain').send('Not found'));
 
 // Global error handler — must be registered AFTER all routes
 app.use(globalErrorHandler);

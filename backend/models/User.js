@@ -64,14 +64,20 @@ const userSchema = new mongoose.Schema({
   address: [addressSchema],
   preferences: { type: preferencesSchema, default: () => ({}) },
   uiConfig: { type: uiConfigSchema, default: () => ({}) },
-  cart: [{ type: Object }],
+  cart: {
+    type: [new mongoose.Schema({
+      productId: { type: String, required: true }, // product slug or ObjectId string
+      quantity: { type: Number, required: true, min: 1, max: 99 },
+    }, { _id: false })],
+    default: [],
+  },
 
   // Password reset functionality
   passwordResetToken: { type: String },
   passwordResetExpires: { type: Date },
   passwordChangedAt: Date,
   // Refresh tokens for cookie-based auth (store tokenId for rotation/revocation)
-  refreshTokens: [{ tokenId: String, createdAt: Date }],
+  refreshTokens: [{ tokenId: String, createdAt: Date, rotatedAt: Date }],
   twoFactorAuth: { type: twoFactorAuthSchema, default: () => ({}) },
   isActive: { type: Boolean, default: true },
   deletionScheduled: deletionScheduleSchema,
@@ -81,10 +87,9 @@ const userSchema = new mongoose.Schema({
 });
 
 
-userSchema.pre('save', async function (next) {
-  if (!this.isModified('password') || !this.password) return next();
+userSchema.pre('save', async function () {
+  if (!this.isModified('password') || !this.password) return;
   this.password = await bcrypt.hash(this.password, 10);
-  next();
 });
 
 

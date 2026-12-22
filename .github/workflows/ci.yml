@@ -11,21 +11,28 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Use Node.js 18
+      # Vite 8 and Mongoose 9 need Node 20.19+; 22 is the current LTS
+      - name: Use Node.js 22
         uses: actions/setup-node@v4
         with:
-          node-version: 18
+          node-version: 22
 
-      # Install using your ROOT package-lo=ck.json
-      - name: Install dependencies
+      - name: Install backend dependencies
+        working-directory: ./backend
         run: npm ci
 
-      # Build Frontend
-      - name: Build Frontend
+      - name: Install frontend dependencies
         working-directory: ./frontend
-        run: npm run build || true
+        run: npm ci
 
-      # Build Backend
-      - name: Build Backend
+      - name: Type-check frontend
+        working-directory: ./frontend
+        run: npx tsc -p tsconfig.app.json --noEmit
+
+      - name: Build frontend
+        working-directory: ./frontend
+        run: npm run build
+
+      - name: Syntax-check backend
         working-directory: ./backend
-        run: npm run build || true
+        run: node --check index.js

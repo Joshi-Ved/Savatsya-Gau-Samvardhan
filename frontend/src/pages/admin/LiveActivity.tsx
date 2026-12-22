@@ -50,20 +50,12 @@ const LiveActivity = () => {
 
         window.addEventListener('ws:message', handleWebSocketMessage as EventListener);
 
-        // Try to establish WebSocket connection
-        try {
-            const socket = createSocket();
-            
-            // Request initial active users count
-            socket.addEventListener('open', () => {
-                socket.send(JSON.stringify({ type: 'get_active_users' }));
-            });
-        } catch (error) {
-            console.error('Failed to connect to WebSocket:', error);
-        }
+        // Connect to the API's websocket (reconnects automatically) and close it when leaving the page
+        const socket = createSocket();
 
         return () => {
             window.removeEventListener('ws:message', handleWebSocketMessage as EventListener);
+            socket.close();
         };
     }, []);
 

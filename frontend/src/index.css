@@ -1,4 +1,3 @@
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Playfair+Display:wght@400;500;600;700&display=swap');
 
 @tailwind base;
 @tailwind components;
@@ -357,15 +356,21 @@
   body {
     @apply bg-background text-foreground;
     font-feature-settings: "rlig" 1, "calt" 1;
-    background-attachment: fixed;
-    background-size: cover;
-    background-position: center;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
   }
 
-  @media (max-width: 768px) {
-    body {
-      background-attachment: scroll;
-    }
+  html {
+    scroll-behavior: smooth;
+  }
+
+  ::selection {
+    background: hsl(var(--primary) / 0.25);
+  }
+
+  :focus-visible {
+    outline: 2px solid hsl(var(--ring));
+    outline-offset: 2px;
   }
 
   h1,
@@ -387,37 +392,47 @@
 
 @layer components {
   .hero-section {
-    @apply relative h-[80vh] min-h-[600px] w-full bg-background overflow-hidden;
-    background-attachment: fixed;
-    background-size: cover;
-    background-position: center;
+    @apply relative min-h-[560px] w-full overflow-hidden;
+    background:
+      radial-gradient(1000px 500px at 85% 0%, hsl(var(--accent) / 0.18), transparent 60%),
+      radial-gradient(800px 500px at 0% 100%, hsl(var(--secondary) / 0.18), transparent 60%),
+      hsl(var(--background));
   }
 
   @media (max-width: 768px) {
     .hero-section {
-      background-attachment: scroll;
-      min-height: 70vh;
+      min-height: 480px;
     }
   }
 
   .product-card {
-    @apply bg-card text-card-foreground rounded-lg border border-border p-4 shadow-sm hover:shadow-md transition-all duration-300 overflow-hidden;
+    @apply bg-card text-card-foreground rounded-2xl border border-border overflow-hidden shadow-sm;
+    transition: transform 200ms ease, box-shadow 200ms ease, border-color 200ms ease;
+  }
+
+  .product-card:hover {
+    @apply shadow-lg border-primary/40;
+    transform: translateY(-2px);
   }
 
   .btn-primary {
-    @apply bg-sawatsya-earth text-white hover:bg-sawatsya-wood px-4 py-2 rounded-md transition-colors duration-200 flex items-center justify-center;
+    @apply bg-primary text-primary-foreground hover:bg-primary/90 px-4 py-2 rounded-lg shadow-sm transition-all duration-200 flex items-center justify-center active:scale-[0.98];
   }
 
   .btn-secondary {
-    @apply bg-sawatsya-leaf text-white hover:bg-green-600 px-4 py-2 rounded-md transition-colors duration-200;
+    @apply bg-secondary text-secondary-foreground hover:bg-secondary/90 px-4 py-2 rounded-lg shadow-sm transition-all duration-200 active:scale-[0.98];
   }
 
   .btn-accent {
-    @apply bg-sawatsya-terracotta text-white hover:bg-sawatsya-amber px-4 py-2 rounded-md transition-colors duration-200;
+    @apply bg-accent text-accent-foreground hover:bg-accent/90 px-4 py-2 rounded-lg shadow-sm transition-all duration-200 active:scale-[0.98];
+  }
+
+  .surface {
+    @apply bg-card text-card-foreground rounded-2xl border border-border shadow-sm;
   }
 
   .section-container {
-    @apply max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 md:py-16;
+    @apply max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 md:py-14;
     background-color: transparent;
   }
 
@@ -428,11 +443,11 @@
   }
 
   .section-title {
-    @apply text-3xl md:text-4xl font-serif font-medium text-foreground mb-6 md:mb-8;
+    @apply text-2xl md:text-4xl font-serif font-medium text-foreground mb-6 md:mb-8 tracking-tight;
   }
 
   .page-title {
-    @apply text-4xl md:text-5xl font-serif font-medium text-foreground mb-6 md:mb-8 text-center;
+    @apply text-3xl md:text-5xl font-serif font-medium text-foreground mb-3 md:mb-4 text-center tracking-tight;
   }
 
   /* Mobile-specific utilities */
@@ -474,4 +489,17 @@
       padding-bottom: env(safe-area-inset-bottom);
     }
   }
+}
+
+/* Loading skeletons */
+.skeleton {
+  background: linear-gradient(90deg, hsl(var(--muted)) 25%, hsl(var(--muted) / 0.6) 37%, hsl(var(--muted)) 63%);
+  background-size: 400% 100%;
+  animation: shimmer 1.4s ease infinite;
+  border-radius: 0.75rem;
+}
+
+@keyframes shimmer {
+  0% { background-position: 100% 50%; }
+  100% { background-position: 0 50%; }
 }

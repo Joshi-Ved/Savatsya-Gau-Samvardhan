@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, NavLink } from 'react-router-dom';
 import { Menu, User, ShoppingCart, MapPin, LogOut } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useAuth } from '@/contexts/AuthContext';
@@ -34,21 +34,27 @@ const Navbar = () => {
   };
 
   return (
-    <nav className="bg-white sticky top-0 z-50 border-b border-sawatsya-sand/50 shadow-md dark:bg-dark-navbar dark:border-dark-border dark:shadow-none">
+    <nav className="sticky top-0 z-50 border-b border-border/70 bg-background/85 backdrop-blur-md supports-[backdrop-filter]:bg-background/70 dark:bg-dark-navbar/90">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex justify-between h-16">
           <div className="flex items-center">
             <Link to="/" className="flex-shrink-0 flex items-center">
-              <span className="font-serif text-xl md:text-2xl font-bold text-sawatsya-earth dark:text-dark-foreground whitespace-nowrap">SAVATSYA GAU SAMVARDHAN</span>
+              <span className="whitespace-nowrap font-serif text-lg font-bold tracking-wide text-primary sm:text-xl md:text-2xl">SAVATSYA GAU SAMVARDHAN</span>
             </Link>
-            <div className="hidden md:ml-10 md:flex md:space-x-6 whitespace-nowrap">
-              <Link to="/" className="px-3 py-2 text-sawatsya-wood dark:text-dark-foreground hover:text-sawatsya-terracotta dark:hover:text-dark-accent transition-colors">Home</Link>
-              <Link to="/products" className="px-3 py-2 text-sawatsya-wood dark:text-dark-foreground hover:text-sawatsya-terracotta dark:hover:text-dark-accent transition-colors">Products</Link>
-              <Link to="/about" className="px-3 py-2 text-sawatsya-wood dark:text-dark-foreground hover:text-sawatsya-terracotta dark:hover:text-dark-accent transition-colors">About</Link>
-              <Link to="/contact" className="px-3 py-2 text-sawatsya-wood dark:text-dark-foreground hover:text-sawatsya-terracotta dark:hover:text-dark-accent transition-colors">Contact</Link>
+            <div className="hidden md:ml-10 md:flex md:space-x-1 whitespace-nowrap">
+              {[['/', 'Home'], ['/products', 'Products'], ['/about', 'About'], ['/contact', 'Contact']].map(([to, label]) => (
+                <NavLink
+                  key={to}
+                  to={to}
+                  end={to === '/'}
+                  className={({ isActive }) => `rounded-lg px-3 py-2 text-sm font-medium transition-colors ${isActive ? 'bg-primary/10 text-primary' : 'text-foreground/80 hover:bg-muted hover:text-foreground'}`}
+                >
+                  {label}
+                </NavLink>
+              ))}
               <button
                 onClick={handleLocateUs}
-                className="px-3 py-2 text-sawatsya-wood dark:text-[hsl(var(--navbar-link))] hover:text-sawatsya-terracotta dark:hover:text-[hsl(var(--navbar-link-hover))] transition-colors flex items-center gap-1 whitespace-nowrap"
+                className="flex items-center gap-1 whitespace-nowrap rounded-lg px-3 py-2 text-sm font-medium text-foreground/80 transition-colors hover:bg-muted hover:text-foreground"
               >
                 <MapPin size={16} />
                 Locate Us
@@ -60,19 +66,16 @@ const Navbar = () => {
             {isAuthenticated ? (
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
-                  <Button variant="ghost" className="p-2 text-sawatsya-wood hover:bg-sawatsya-cream hover:text-sawatsya-earth transition-all duration-200 rounded-lg">
-                    <Link to="/" className="flex items-center space-x-2 group dark:text-dark-foreground">
-                      <div className="w-8 h-8 rounded-full overflow-hidden bg-sawatsya-earth flex items-center justify-center text-sm font-medium hover:bg-sawatsya-terracotta hover:scale-105 transition-all duration-200 shadow-sm">
-                        {(() => {
-                          const avatarSrc = user?.avatar || user?.profilePicture || null;
-                          if (avatarSrc) {
-                            return <img src={avatarSrc} alt={user?.name || 'User'} className="w-full h-full object-cover hover:brightness-110 transition-all duration-200" />;
-                          }
-                          return <span className="text-white font-semibold">{user?.name?.charAt(0).toUpperCase() || 'U'}</span>;
-                        })()}
-                      </div>
-                      <span className="hidden lg:block font-medium">{user?.name}</span>
-                    </Link>
+                  <Button variant="ghost" className="h-auto gap-2 rounded-full p-1.5 pr-3" aria-label="Account menu">
+                    <span className="flex h-8 w-8 items-center justify-center overflow-hidden rounded-full bg-primary text-sm font-semibold text-primary-foreground">
+                      {(() => {
+                        const avatarSrc = user?.avatar || user?.profilePicture || null;
+                        return avatarSrc
+                          ? <img src={avatarSrc} alt="" className="h-full w-full object-cover" />
+                          : <span>{user?.name?.charAt(0).toUpperCase() || 'U'}</span>;
+                      })()}
+                    </span>
+                    <span className="hidden font-medium lg:block">{user?.name}</span>
                   </Button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end" className="w-56">
@@ -92,15 +95,13 @@ const Navbar = () => {
                 </DropdownMenuContent>
               </DropdownMenu>
             ) : (
-              <Link to="/login" className="text-sawatsya-wood dark:text-dark-foreground font-serif text-2xl font-bold transition-colors">
-                <User size={20} />
-              </Link>
+              <Button asChild variant="outline" size="sm"><Link to="/login"><User /> Sign in</Link></Button>
             )}
 
-            <Link to="/cart" className="p-2 text-sawatsya-wood hover:text-sawatsya-terracotta transition-colors relative">
+            <Link to="/cart" className="relative rounded-lg p-2 text-foreground/80 transition-colors hover:bg-muted hover:text-foreground" aria-label={`Cart, ${totalItems} items`}>
               <ShoppingCart size={20} />
               {totalItems > 0 && (
-                <span className="absolute -top-1 -right-1 bg-sawatsya-terracotta text-white text-xs rounded-full h-5 w-5 flex items-center justify-center">
+                <span className="absolute -right-0.5 -top-0.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-accent px-1 text-[11px] font-semibold text-accent-foreground">
                   {totalItems}
                 </span>
               )}
@@ -108,10 +109,10 @@ const Navbar = () => {
           </div>
 
           <div className="flex items-center md:hidden">
-            <Link to="/cart" className="p-2 mr-2 text-sawatsya-wood relative">
+            <Link to="/cart" className="relative mr-2 p-2 text-foreground" aria-label={`Cart, ${totalItems} items`}>
               <ShoppingCart size={20} />
               {totalItems > 0 && (
-                <span className="absolute -top-1 -right-1 bg-sawatsya-terracotta text-white text-xs rounded-full h-4 w-4 flex items-center justify-center">
+                <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-accent px-1 text-[10px] font-semibold text-accent-foreground">
                   {totalItems}
                 </span>
               )}
@@ -130,28 +131,28 @@ const Navbar = () => {
 
       { }
       {isMenuOpen && (
-        <div className="md:hidden bg-white dark:bg-dark-navbar border-t border-sawatsya-sand/30 dark:border-dark-border">
+        <div className="border-t border-border bg-background md:hidden">
           <div className="px-2 pt-2 pb-3 space-y-1 sm:px-3">
             <Link to="/"
-              className="block px-3 py-2 text-sawatsya-wood hover:bg-sawatsya-cream rounded-md"
+              className="block px-3 py-2 text-foreground hover:bg-muted rounded-lg"
               onClick={() => setIsMenuOpen(false)}
             >
               Home
             </Link>
             <Link to="/products"
-              className="block px-3 py-2 text-sawatsya-wood hover:bg-sawatsya-cream rounded-md"
+              className="block px-3 py-2 text-foreground hover:bg-muted rounded-lg"
               onClick={() => setIsMenuOpen(false)}
             >
               Products
             </Link>
             <Link to="/about"
-              className="block px-3 py-2 text-sawatsya-wood hover:bg-sawatsya-cream rounded-md"
+              className="block px-3 py-2 text-foreground hover:bg-muted rounded-lg"
               onClick={() => setIsMenuOpen(false)}
             >
               About
             </Link>
             <Link to="/contact"
-              className="block px-3 py-2 text-sawatsya-wood hover:bg-sawatsya-cream rounded-md"
+              className="block px-3 py-2 text-foreground hover:bg-muted rounded-lg"
               onClick={() => setIsMenuOpen(false)}
             >
               Contact
@@ -161,7 +162,7 @@ const Navbar = () => {
                 handleLocateUs();
                 setIsMenuOpen(false);
               }}
-              className="block w-full text-left px-3 py-2 text-sawatsya-wood hover:bg-sawatsya-cream rounded-md"
+              className="block w-full text-left px-3 py-2 text-foreground hover:bg-muted rounded-lg"
             >
               <MapPin size={16} className="inline mr-2" />
               Locate Us
@@ -187,7 +188,7 @@ const Navbar = () => {
                   </div>
                 </div>
                 <Link to="/profile"
-                  className="block px-3 py-2 text-sawatsya-wood hover:bg-sawatsya-cream rounded-md"
+                  className="block px-3 py-2 text-foreground hover:bg-muted rounded-lg"
                   onClick={() => setIsMenuOpen(false)}
                 >
                   <User size={16} className="inline mr-2" />
@@ -195,7 +196,7 @@ const Navbar = () => {
                 </Link>
                 <button
                   onClick={handleLogout}
-                  className="block w-full text-left px-3 py-2 text-sawatsya-wood hover:bg-sawatsya-cream rounded-md"
+                  className="block w-full text-left px-3 py-2 text-foreground hover:bg-muted rounded-lg"
                 >
                   <LogOut size={16} className="inline mr-2" />
                   Logout
@@ -203,7 +204,7 @@ const Navbar = () => {
               </>
             ) : (
               <Link to="/login"
-                className="block px-3 py-2 text-sawatsya-wood hover:bg-sawatsya-cream rounded-md"
+                className="block px-3 py-2 text-foreground hover:bg-muted rounded-lg"
                 onClick={() => setIsMenuOpen(false)}
               >
                 <User size={16} className="inline mr-2" />

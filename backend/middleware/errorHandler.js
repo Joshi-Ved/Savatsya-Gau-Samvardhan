@@ -8,8 +8,15 @@ import logger from '../utils/logger.js';
 
 // eslint-disable-next-line no-unused-vars
 export function globalErrorHandler(err, req, res, _next) {
-  const statusCode = err.statusCode || 500;
-  const message = err.isOperational ? err.message : 'Internal server error';
+  let statusCode = err.statusCode || err.status || 500;
+  let message = err.isOperational ? err.message : 'Internal server error';
+  // Client mistakes should read as client errors, not as 500s
+  if (err.type === 'entity.parse.failed') { statusCode = 400; message = 'Invalid JSON body'; }
+  else if (err.type === 'entity.too.large') { statusCode = 413; message = 'Request body too large'; }
+  else if (err.name === 'CastError') { statusCode = 404; message = 'Not found'; }
+  else if (err.name === 'ValidationError') { statusCode = 400; message = err.message; }
+  else if (err.name === 'MulterError') { statusCode = 400; message = err.message; }
+  else if (err.message === 'Not allowed by CORS') { statusCode = 403; message = 'Origin not allowed'; }
 
   // Log the error using structured logger
   logger.error('http', `${req.method} ${req.originalUrl} — ${statusCode}: ${err.message}`);
