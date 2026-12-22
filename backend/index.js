@@ -21,6 +21,8 @@ import productRoutes from './routes/products.js';
 import analyticsRoutes from './routes/analytics.js';
 import reviewRoutes from './routes/reviewRoutes.js';
 import contactRoutes from './routes/contact.js';
+import paymentRoutes from './routes/payments.js';
+import pushRoutes from './routes/push.js';
 import { connectDatabase } from './config/db.js';
 import { globalErrorHandler } from './middleware/errorHandler.js';
 import logger from './utils/logger.js';
@@ -102,10 +104,16 @@ app.use(cors({
   },
   credentials: true,
   methods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'OPTIONS'],
-  allowedHeaders: ['Content-Type', 'Authorization']
+  allowedHeaders: ['Content-Type', 'Authorization', 'X-Razorpay-Signature']
 }));
 
-app.use(express.json({ limit: '10mb' }));
+app.use(express.json({
+  limit: '10mb',
+  // Keep the raw bytes of gateway webhooks: their signatures are computed over the exact body
+  verify: (req, _res, buf) => {
+    if (req.originalUrl.startsWith('/api/payments/') && req.originalUrl.includes('/webhook')) req.rawBody = buf;
+  },
+}));
 app.use(cookieParser());
 app.use(mongoSanitize());
 
@@ -139,6 +147,8 @@ app.get('/api/health', (req, res) => {
 // API routes — auth routes get stricter rate limiting
 app.use('/api/auth', authLimiter, authRoutes);
 app.use('/api/orders', orderRoutes);
+app.use('/api/payments', paymentRoutes);
+app.use('/api/push', pushRoutes);
 app.use('/api/user', userRoutes);
 app.use('/api/newsletter', newsletterRoutes);
 app.use('/api/webhooks', webhookRoutes);
