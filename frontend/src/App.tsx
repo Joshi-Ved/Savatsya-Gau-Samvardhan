@@ -125,6 +125,7 @@ const App = () => (
                               </RequireAuth>
                             }
                           />
+                          <Route path="/orders" element={<RequireAuth><Navigate to="/profile?tab=orders" replace /></RequireAuth>} />
                           <Route path="/checkout-success" element={<RequireAuth><CheckoutSuccess /></RequireAuth>} />
 
                           {/* Admin Routes */}
