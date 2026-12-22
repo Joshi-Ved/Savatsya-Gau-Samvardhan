@@ -1,7 +1,7 @@
 import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
 import { API_ENDPOINTS } from '@/config/api';
 import { setAccessToken as setToken, clearAccessToken as clearToken, onAccessTokenChange } from '@/lib/authToken';
-import { apiFetch, apiJson } from '@/lib/apiFetch';
+import { apiFetch, apiJson, refreshSession } from '@/lib/apiFetch';
 import { toast } from 'sonner';
 
 export interface TwoFactorAuth {
@@ -82,17 +82,16 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const checkAuth = async () => {
     setIsLoading(true);
     try {
-      // Attempt silent refresh using HttpOnly cookie
-      const res = await fetch(API_ENDPOINTS.AUTH.REFRESH, { method: 'POST', credentials: 'include' });
+      // Attempt silent refresh using HttpOnly cookie (shared with apiFetch so refreshes never race)
+      const { ok, data } = await refreshSession();
 
-      if (!res.ok) {
+      if (!ok) {
         setUser(null);
         setAccessToken(null);
         setIsLoading(false);
         return;
       }
 
-      const data = await res.json();
       if (data && data.accessToken) {
         setAccessToken(data.accessToken);
         setToken(data.accessToken);

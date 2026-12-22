@@ -3,27 +3,29 @@ import { getAccessToken, setAccessToken } from './authToken';
 
 const resolveUrl = (input: string) => (input.startsWith('http') ? input : `${API_BASE_URL}${input}`);
 
-// One refresh at a time, even if several requests hit 401 together
-let refreshing: Promise<string | null> | null = null;
+// One refresh at a time, even if several callers need one together (page load, parallel 401s, StrictMode)
+let refreshing: Promise<{ ok: boolean; status: number; data: any }> | null = null;
 
-async function refreshAccessToken(): Promise<string | null> {
+/** Exchange the HttpOnly refresh cookie for a new access token (single-flight). */
+export function refreshSession(): Promise<{ ok: boolean; status: number; data: any }> {
   if (!refreshing) {
     refreshing = (async () => {
-      try {
-        const res = await fetch(API_ENDPOINTS.AUTH.REFRESH, { method: 'POST', credentials: 'include' });
-        if (!res.ok) return null;
-        const data = await res.json();
-        if (data?.accessToken) {
-          setAccessToken(data.accessToken);
-          return data.accessToken as string;
-        }
-      } catch {
-        /* network error: caller sees the original 401 */
-      }
-      return null;
+      const res = await fetch(API_ENDPOINTS.AUTH.REFRESH, { method: 'POST', credentials: 'include' });
+      const data = res.ok ? await res.json().catch(() => null) : null;
+      if (data?.accessToken) setAccessToken(data.accessToken);
+      return { ok: res.ok && !!data?.accessToken, status: res.status, data };
     })().finally(() => { refreshing = null; });
   }
   return refreshing;
+}
+
+async function refreshAccessToken(): Promise<string | null> {
+  try {
+    const r = await refreshSession();
+    return r.ok ? (r.data.accessToken as string) : null;
+  } catch {
+    return null; // network error: caller sees the original 401
+  }
 }
 
 /**
@@ -62,6 +64,32 @@ export async function apiJson<T = any>(input: string, init: RequestInit = {}): P
   const data = await res.json().catch(() => null);
   if (!res.ok) throw new ApiError(data?.error || `Request failed (${res.status})`, res.status, data);
   return data as T;
+}
+
+/**
+ * Many screens call fetch() directly with the access token they read earlier. Tokens expire after
+ * 20 minutes, so those saves silently failed with 401. This wraps window.fetch once: when a request to
+ * our API that carried a Bearer token comes back 401, refresh the token and replay it a single time.
+ */
+export function installAuthRetry() {
+  if (typeof window === 'undefined' || (window as any).__authRetryInstalled) return;
+  (window as any).__authRetryInstalled = true;
+  const original = window.fetch.bind(window);
+
+  window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
+    const res = await original(input, init);
+    const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+    const headers = new Headers(init?.headers || (input instanceof Request ? input.headers : undefined));
+    const hadToken = headers.get('Authorization')?.startsWith('Bearer ');
+    const body = init?.body;
+    const replayable = body == null || typeof body === 'string' || body instanceof FormData || body instanceof URLSearchParams;
+    if (res.status !== 401 || !hadToken || !replayable || !url.startsWith(API_BASE_URL) || input instanceof Request) return res;
+
+    const fresh = await refreshAccessToken();
+    if (!fresh) return res;
+    headers.set('Authorization', `Bearer ${fresh}`);
+    return original(input, { ...init, headers });
+  };
 }
 
 export default apiFetch;

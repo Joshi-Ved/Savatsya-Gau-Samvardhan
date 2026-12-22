@@ -12,6 +12,22 @@ import { asyncHandler } from '../middleware/errorHandler.js';
 import logger from '../utils/logger.js';
 
 const router = express.Router();
+
+// The storefront (Vercel) and API (Render) are different sites in production, so the refresh cookie
+// must be SameSite=None; Secure or browsers never send it and every page reload logs the user out.
+const refreshCookieOptions = () => {
+  const prod = process.env.NODE_ENV === 'production';
+  return {
+    httpOnly: true,
+    secure: prod,
+    sameSite: prod ? 'none' : 'lax',
+    maxAge: 30 * 24 * 60 * 60 * 1000, // 30 days
+  };
+};
+
+// After a refresh token is rotated the previous one stays valid briefly, so two requests that refresh
+// at the same moment (two tabs, React StrictMode, a retry) do not invalidate each other.
+const ROTATION_GRACE_MS = 60 * 1000;
 const googleClient = new OAuth2Client();
 
 // --- Validation Schemas ---
@@ -129,12 +145,7 @@ router.post('/google', validate(googleAuthSchema), asyncHandler(async (req, res)
   await user.save();
 
   // Set HttpOnly secure cookie for refresh token
-  res.cookie('refreshToken', refreshToken, {
-    httpOnly: true,
-    secure: process.env.NODE_ENV === 'production',
-    sameSite: 'lax',
-    maxAge: 30 * 24 * 60 * 60 * 1000 // 30 days
-  });
+  res.cookie('refreshToken', refreshToken, refreshCookieOptions());
 
   logger.info('auth', 'User logged in via Google OAuth', { email: user.email, userId: user._id });
   return res.json({
@@ -193,12 +204,7 @@ router.post('/login', validate(loginSchema), asyncHandler(async (req, res) => {
   await user.save();
 
   // Set HttpOnly secure cookie for refresh token
-  res.cookie('refreshToken', refreshToken, {
-    httpOnly: true,
-    secure: process.env.NODE_ENV === 'production',
-    sameSite: 'lax',
-    maxAge: 30 * 24 * 60 * 60 * 1000 // 30 days
-  });
+  res.cookie('refreshToken', refreshToken, refreshCookieOptions());
 
   logger.info('auth', 'User logged in', { email: user.email });
   return res.json({ accessToken, email: user.email, userId: user._id, isAdmin });
@@ -250,7 +256,6 @@ router.get('/me', asyncHandler(async (req, res) => {
 
 // Refresh endpoint — rotates refresh token and issues new access token
 router.post('/refresh', asyncHandler(async (req, res) => {
-  logger.info('auth', 'Refresh called', { headersCookie: req.headers.cookie, parsedCookies: req.cookies });
   const { refreshToken } = req.cookies || {};
   if (!refreshToken) return res.status(401).json({ error: 'No refresh token' });
 
@@ -265,24 +270,28 @@ router.post('/refresh', asyncHandler(async (req, res) => {
   const user = await User.findById(userId);
   if (!user) return res.status(401).json({ error: 'Invalid refresh token user' });
 
-  // Check tokenId exists on user
+  // Check tokenId exists on user and was not rotated away longer than the grace period ago
   const found = (user.refreshTokens || []).find(rt => rt.tokenId === tokenId);
   if (!found) return res.status(401).json({ error: 'Refresh token not recognized' });
+  if (found.rotatedAt && Date.now() - new Date(found.rotatedAt).getTime() > ROTATION_GRACE_MS) {
+    return res.status(401).json({ error: 'Refresh token not recognized' });
+  }
 
-  // Rotate: remove old tokenId, add a new one
+  // Rotate: issue a new tokenId, mark the old one as rotated (valid for the grace period only)
   const { accessToken, refreshToken: newRefreshToken, tokenId: newTokenId } = generateAuthTokens(String(user._id), { accessExpires: '20m', refreshExpires: '30d', isAdmin: user.isAdmin });
-  
-  // Use atomic updates to prevent VersionError during concurrent requests
-  await User.updateOne({ _id: user._id }, { $pull: { refreshTokens: { tokenId } } });
-  await User.updateOne({ _id: user._id }, { $push: { refreshTokens: { tokenId: newTokenId, createdAt: new Date() } } });
+
+  const now = new Date();
+  const staleBefore = new Date(now.getTime() - ROTATION_GRACE_MS);
+  // Atomic updates to prevent VersionError during concurrent requests
+  await User.updateOne(
+    { _id: user._id, 'refreshTokens.tokenId': tokenId, 'refreshTokens.rotatedAt': { $exists: false } },
+    { $set: { 'refreshTokens.$.rotatedAt': now } },
+  );
+  await User.updateOne({ _id: user._id }, { $pull: { refreshTokens: { rotatedAt: { $lt: staleBefore } } } });
+  await User.updateOne({ _id: user._id }, { $push: { refreshTokens: { tokenId: newTokenId, createdAt: now } } });
 
   // Set new cookie
-  res.cookie('refreshToken', newRefreshToken, {
-    httpOnly: true,
-    secure: process.env.NODE_ENV === 'production',
-    sameSite: 'lax',
-    maxAge: 30 * 24 * 60 * 60 * 1000
-  });
+  res.cookie('refreshToken', newRefreshToken, refreshCookieOptions());
 
   return res.json({ accessToken, userId: user._id, email: user.email, isAdmin: user.isAdmin });
 }));
@@ -305,7 +314,7 @@ router.post('/logout', asyncHandler(async (req, res) => {
   }
 
   // Clear cookie
-  res.clearCookie('refreshToken');
+  res.clearCookie('refreshToken', { ...refreshCookieOptions(), maxAge: undefined });
   return res.json({ ok: true, message: 'Logged out successfully' });
 }));
 

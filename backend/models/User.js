@@ -77,7 +77,7 @@ const userSchema = new mongoose.Schema({
   passwordResetExpires: { type: Date },
   passwordChangedAt: Date,
   // Refresh tokens for cookie-based auth (store tokenId for rotation/revocation)
-  refreshTokens: [{ tokenId: String, createdAt: Date }],
+  refreshTokens: [{ tokenId: String, createdAt: Date, rotatedAt: Date }],
   twoFactorAuth: { type: twoFactorAuthSchema, default: () => ({}) },
   isActive: { type: Boolean, default: true },
   deletionScheduled: deletionScheduleSchema,
