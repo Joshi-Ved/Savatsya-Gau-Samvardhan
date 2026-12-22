@@ -11,6 +11,13 @@ const router = express.Router({ mergeParams: true });
 // POST /api/products/:productId/reviews - Create a review
 router.post('/', authenticateJWT, asyncHandler(async (req, res) => {
     const { rating, comment } = req.body;
+    const stars = Number(rating);
+    if (!Number.isInteger(stars) || stars < 1 || stars > 5) {
+        return res.status(400).json({ error: 'Rating must be a whole number from 1 to 5' });
+    }
+    if (comment != null && (typeof comment !== 'string' || comment.length > 2000)) {
+        return res.status(400).json({ error: 'Comment must be text of at most 2000 characters' });
+    }
     const productId = req.params.productId;
     const userId = req.user.userId;
 
@@ -36,7 +43,7 @@ router.post('/', authenticateJWT, asyncHandler(async (req, res) => {
         user: userId,
         product: product._id,
         userName,
-        rating: Number(rating),
+        rating: stars,
         comment
     });
 
@@ -78,9 +85,9 @@ router.delete('/:id', authenticateJWT, requireAdmin, asyncHandler(async (req, re
     await review.deleteOne();
 
     // Recalculate stats
-    const product = await Product.findById(req.params.productId);
+    const product = await Product.findById(review.product);
     if (product) {
-        const reviews = await Review.find({ product: req.params.productId });
+        const reviews = await Review.find({ product: review.product });
         product.numReviews = reviews.length;
         product.rating = reviews.length === 0 ? 0 : reviews.reduce((acc, item) => item.rating + acc, 0) / reviews.length;
         await product.save();

@@ -7,6 +7,7 @@ import "./index.css"
 
 import Navbar from "@/components/layout/navbar";
 import Footer from "@/components/layout/footer";
+import NotFound from "./pages/NotFound";
 
 // Lazy-loaded page components for code splitting
 const Home = lazy(() => import("./pages/Home"));
@@ -22,7 +23,6 @@ const Profile = lazy(() => import("./pages/Profile"));
 const CheckoutSuccess = lazy(() => import("./pages/CheckoutSuccess"));
 const Checkout = lazy(() => import("./pages/Checkout"));
 const PayPalReturn = lazy(() => import("./pages/PayPalReturn"));
-const NotFound = lazy(() => import("./pages/NotFound"));
 const AdminLayout = lazy(() => import("./pages/admin/AdminLayout"));
 const ProductList = lazy(() => import("./pages/admin/ProductList"));
 const ProductForm = lazy(() => import("./pages/admin/ProductForm"));
@@ -52,10 +52,14 @@ const LoginRoute = ({ initialIsLogin = true }: { initialIsLogin?: boolean }) => 
   return isAuthenticated ? <Navigate to="/" replace /> : <Login initialIsLogin={initialIsLogin} />;
 };
 
+// Signed-out visitors go to login (and come back after); signed-in non-admins just see a 404,
+// so the admin area does not advertise itself. The API enforces admin rights again on every call.
 const RequireAdmin = ({ children }: { children: JSX.Element }) => {
-  const { user, isLoading } = useAuth();
+  const { user, isAuthenticated, isLoading } = useAuth();
+  const location = useLocation();
   if (isLoading) return null;
-  return user?.isAdmin ? children : <Navigate to="/" replace />;
+  if (!isAuthenticated) return <Navigate to="/login" replace state={{ from: location }} />;
+  return user?.isAdmin ? children : <NotFound />;
 };
 
 const ServerStatus = () => {
@@ -136,6 +140,7 @@ const App = () => (
                             <Route path="products/:id/edit" element={<ProductForm />} />
                             <Route path="orders" element={<OrderList />} />
                             <Route path="users" element={<UserList />} />
+                            <Route path="*" element={<NotFound />} />
                           </Route>
 
                           <Route path="*" element={<NotFound />} />

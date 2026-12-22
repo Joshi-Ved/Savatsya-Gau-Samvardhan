@@ -26,8 +26,12 @@ const upload = multer();
 function verifyWebhookSignature(req, res, next) {
   const secret = process.env.WEBHOOK_SECRET;
   if (!secret) {
-    // If no secret configured, log warning but allow (for backward-compat)
-    logger.warn('webhook', 'WEBHOOK_SECRET not configured — skipping signature verification');
+    // Without a secret anyone could post fake inbound mail. Only tolerated outside production.
+    if (process.env.NODE_ENV === 'production') {
+      logger.error('webhook', 'WEBHOOK_SECRET not configured - rejecting webhook');
+      return res.status(503).json({ error: 'Webhook not configured' });
+    }
+    logger.warn('webhook', 'WEBHOOK_SECRET not configured - skipping signature verification (non-production only)');
     return next();
   }
   const signature = req.headers['x-webhook-signature'] || req.headers['x-twilio-email-event-webhook-signature'];
@@ -238,19 +242,5 @@ async function handleContactEmail(fromEmail, subject, body) {
   
   logger.info('webhook', `Contact auto-reply sent to: ${fromEmail}`);
 }
-
-// Generic webhook handler (for other services)
-router.post('/incoming', express.raw({ type: '*/*' }), (req, res) => {
-  try {
-    let payload = req.body;
-    try { payload = JSON.parse(req.body.toString()); } catch (e) {}
-    logger.info('webhook', 'Received webhook', { type: payload?.type || 'raw' });
-   
-    res.status(200).json({ ok: true });
-  } catch (err) {
-    logger.error('webhook', 'Webhook handling error', { error: err.message });
-    res.status(400).json({ ok: false, error: 'invalid payload' });
-  }
-});
 
 export default router;

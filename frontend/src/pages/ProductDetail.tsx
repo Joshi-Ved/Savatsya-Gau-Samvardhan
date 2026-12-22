@@ -11,6 +11,7 @@ import QuantityStepper from '@/components/shop/QuantityStepper';
 import { inr } from '@/lib/orders';
 import ReviewList from '@/components/reviews/ReviewList';
 import ReviewForm from '@/components/reviews/ReviewForm';
+import NotFound from '@/pages/NotFound';
 
 const ProductDetail = () => {
   const { productId } = useParams<{ productId: string }>();
@@ -25,17 +26,7 @@ const ProductDetail = () => {
     return <div className="section-container min-h-[60vh]"><div className="h-8 w-48 rounded bg-muted animate-pulse" /></div>;
   }
 
-  if (!product) {
-    return (
-      <div className="section-container min-h-[60vh] flex flex-col items-center justify-center">
-        <h1 className="text-2xl font-medium mb-4 dark:text-gray-100">Product Not Found</h1>
-        <p className="mb-6 dark:text-gray-400">The product you are looking for does not exist or has been removed.</p>
-        <Button asChild className="btn-primary">
-          <Link to="/products">Back to Products</Link>
-        </Button>
-      </div>
-    );
-  }
+  if (!product) return <NotFound />;
 
   const soldOut = product.stock !== undefined && product.stock <= 0;
   const maxQty = product.stock && product.stock > 0 ? Math.min(99, product.stock) : 99;

@@ -2,7 +2,7 @@ import express from 'express';
 import rateLimit from 'express-rate-limit';
 import Order from '../models/Order.js';
 import User from '../models/User.js';
-import { authenticateJWT, requireAdmin } from '../middleware/auth.js';
+import { authenticateJWT, optionalAuth, requireAdmin } from '../middleware/auth.js';
 import { asyncHandler } from '../middleware/errorHandler.js';
 import logger from '../utils/logger.js';
 
@@ -50,13 +50,21 @@ router.get('/dashboard', authenticateJWT, requireAdmin, asyncHandler(async (req,
 }));
 
 // POST /api/analytics/track - Track user actions and broadcast to admins
-router.post('/track', trackLimiter, express.json(), asyncHandler(async (req, res) => {
-    const { actionType, payload, userId } = req.body;
+router.post('/track', trackLimiter, optionalAuth, asyncHandler(async (req, res) => {
+    const { actionType, payload } = req.body || {};
+    // The caller's identity comes from their token, never from the request body (it could be spoofed)
+    const userId = req.user?.userId ? String(req.user.userId) : null;
 
-    if (!actionType) {
-      return res.status(400).json({ error: 'actionType is required' });
+    if (typeof actionType !== 'string' || !/^[a-z_]{1,40}$/.test(actionType)) {
+      return res.status(400).json({ error: 'Invalid actionType' });
     }
-    
+    // Keep broadcasts small: this endpoint is public
+    let safePayload = {};
+    try {
+      const text = JSON.stringify(payload ?? {});
+      safePayload = text.length <= 1000 ? JSON.parse(text) : { truncated: true };
+    } catch { safePayload = {}; }
+
     if (userId) {
         activeUsers.add(userId);
         setTimeout(() => activeUsers.delete(userId), 5 * 60 * 1000);
@@ -66,7 +74,7 @@ router.post('/track', trackLimiter, express.json(), asyncHandler(async (req, res
         req.app.locals.broadcast({
             type: 'user_action',
             actionType,
-            payload,
+            payload: safePayload,
             user: userId || 'Anonymous',
             timestamp: new Date()
         });

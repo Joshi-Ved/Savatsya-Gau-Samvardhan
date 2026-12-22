@@ -16,7 +16,7 @@ export function signToken(payload, opts = {}) {
 export function verifyToken(token) {
   const secret = process.env.JWT_SECRET;
   if (!secret) throw new Error('JWT_SECRET not set');
-  return jwt.verify(token, secret);
+  return jwt.verify(token, secret, { algorithms: ['HS256'] });
 }
 
 export function generateAuthTokens(userId, { accessExpires = '20m', refreshExpires = '30d', isAdmin = false } = {}) {
@@ -35,7 +35,7 @@ export function generateAuthTokens(userId, { accessExpires = '20m', refreshExpir
 export function verifyRefreshToken(token) {
   const secret = process.env.JWT_SECRET;
   if (!secret) throw new Error('JWT_SECRET not set');
-  return jwt.verify(token, secret);
+  return jwt.verify(token, secret, { algorithms: ['HS256'] });
 }
 
 export async function hashPassword(plain) {

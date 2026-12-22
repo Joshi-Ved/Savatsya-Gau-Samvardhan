@@ -1,9 +1,10 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { useProducts } from '@/hooks/useProducts';
 import ProductCard, { ProductCardSkeleton } from '@/components/shop/ProductCard';
 import AnimatedPage from '@/components/ui/AnimatedPage';
 import { cn } from '@/lib/utils';
+import NotFound from '@/pages/NotFound';
 
 const FILTERS = [
   { id: 'all', label: 'All products' },
@@ -15,6 +16,11 @@ const Products = () => {
   const { category } = useParams<{ category?: string }>();
   const { products, isLoading } = useProducts();
   const [active, setActive] = useState<string>(category || 'all');
+
+  useEffect(() => { setActive(category || 'all'); }, [category]);
+
+  // /products/<something-made-up> is a 404, not an empty shop
+  if (category && !FILTERS.some((f) => f.id === category)) return <NotFound />;
 
   const shown = active === 'all' ? products : products.filter((p) => p.category === active);
 

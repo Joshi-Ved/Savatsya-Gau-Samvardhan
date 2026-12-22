@@ -16,7 +16,11 @@ import {
   sendAccountDeletionEmail
 } from '../utils/emailTemplates.js';
 
-const upload = multer({ storage: multer.memoryStorage() });
+const upload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 2 * 1024 * 1024, files: 1 },
+  fileFilter: (_req, file, cb) => cb(null, /^image\/(jpeg|png|webp|gif)$/.test(file.mimetype)),
+});
 
 const router = express.Router();
 
@@ -101,7 +105,7 @@ router.put('/profile', authenticateJWT, asyncHandler(async (req, res) => {
 
 
 router.post('/avatar', authenticateJWT, upload.single('avatar'), asyncHandler(async (req, res) => {
-  if (!req.file) return res.status(400).json({ error: 'No file uploaded' });
+  if (!req.file) return res.status(400).json({ error: 'Upload a JPEG, PNG, WebP or GIF image up to 2 MB' });
 
   const result = await new Promise((resolve, reject) => {
     const stream = cloudinary.uploader.upload_stream({ folder: 'avatars' }, (error, result) => {
@@ -207,8 +211,8 @@ router.put('/change-password', authenticateJWT, asyncHandler(async (req, res) =>
     return res.status(400).json({ error: 'Current password and new password are required' });
   }
 
-  if (newPassword.length < 6) {
-    return res.status(400).json({ error: 'New password must be at least 6 characters long' });
+  if (newPassword.length < 8) {
+    return res.status(400).json({ error: 'New password must be at least 8 characters long' });
   }
 
   const user = await User.findById(req.user.userId);
