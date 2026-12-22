@@ -39,7 +39,10 @@ function verifyWebhookSignature(req, res, next) {
   const timestamp = req.headers['x-webhook-timestamp'] || '';
   const payload = timestamp + JSON.stringify(req.body || '');
   const expected = crypto.createHmac('sha256', secret).update(payload).digest('hex');
-  if (!crypto.timingSafeEqual(Buffer.from(signature, 'hex'), Buffer.from(expected, 'hex'))) {
+  const given = Buffer.from(String(signature), 'hex');
+  const wanted = Buffer.from(expected, 'hex');
+  // timingSafeEqual throws on different lengths, which turned a bad signature into a 500
+  if (given.length !== wanted.length || !crypto.timingSafeEqual(given, wanted)) {
     logger.warn('webhook', 'Invalid webhook signature');
     return res.status(403).json({ error: 'Invalid webhook signature' });
   }

@@ -20,10 +20,17 @@ const trackLimiter = rateLimit({
 
 // GET /api/analytics/dashboard - Get dashboard stats
 router.get('/dashboard', authenticateJWT, requireAdmin, asyncHandler(async (req, res) => {
-    const orders = await Order.find({ status: { $ne: 'cancelled' } });
-    const totalRevenue = orders.reduce((sum, order) => sum + (order.total || 0), 0);
-    const totalOrders = await Order.countDocuments();
-    const totalUsers = await User.countDocuments();
+    // Revenue = money actually received: paid orders only (unpaid/abandoned checkouts and cancellations are excluded)
+    const [revenueAgg, totalOrders, totalUsers, pendingVerification] = await Promise.all([
+        Order.aggregate([
+            { $match: { paymentStatus: 'verified', status: { $ne: 'cancelled' } } },
+            { $group: { _id: null, total: { $sum: '$total' } } },
+        ]),
+        Order.countDocuments(),
+        User.countDocuments(),
+        Order.countDocuments({ paymentStatus: 'awaiting_verification' }),
+    ]);
+    const totalRevenue = revenueAgg[0]?.total || 0;
     const recentOrders = await Order.find()
         .sort({ createdAt: -1 })
         .limit(5)
@@ -36,6 +43,7 @@ router.get('/dashboard', authenticateJWT, requireAdmin, asyncHandler(async (req,
         totalRevenue,
         totalOrders,
         totalUsers,
+        pendingVerification,
         recentOrders,
         statusDistribution
     });

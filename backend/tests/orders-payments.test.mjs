@@ -225,3 +225,17 @@ test('push endpoints: public key is unavailable without VAPID, subscribe is reje
   assert.equal((await be.api('GET', '/push/public-key')).status, 503);
   assert.equal((await be.api('POST', '/push/subscribe', { endpoint: 'https://push.example/1', keys: { p256dh: 'a', auth: 'b' } }, userToken)).status, 503);
 });
+
+test('admin can create a product without sending a slug; dashboard revenue counts paid orders only', async () => {
+  const created = await be.api('POST', '/products', { name: 'Camphor Tablets', description: 'Pure camphor', price: 90, category: 'other', image: '/images/x.jpg', stock: 5 }, adminToken);
+  assert.equal(created.status, 201);
+  assert.equal(created.data.slug, 'camphor-tablets');
+  const again = await be.api('POST', '/products', { name: 'Camphor Tablets', description: 'Second', price: 95, category: 'other', image: '/images/x.jpg' }, adminToken);
+  assert.equal(again.data.slug, 'camphor-tablets-2');
+
+  const orders = (await be.api('GET', '/orders/all?limit=100', null, adminToken)).data.orders;
+  const expected = orders.filter((o) => o.paymentStatus === 'verified' && o.status !== 'cancelled').reduce((n, o) => n + o.total, 0);
+  const dash = await be.api('GET', '/analytics/dashboard', null, adminToken);
+  assert.equal(dash.data.totalRevenue, expected);
+  assert.ok(orders.some((o) => o.paymentStatus !== 'verified'), 'there are unpaid orders that must not be counted');
+});

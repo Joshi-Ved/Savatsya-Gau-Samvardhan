@@ -273,7 +273,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     const res = await fetch(API_ENDPOINTS.AUTH.REGISTER, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email: userData.email, password })
+      body: JSON.stringify({ email: userData.email, password, name: userData.name })
     });
     const data = await res.json();
     setIsLoading(false);

@@ -1,4 +1,6 @@
 import express from 'express';
+
+const escapeRegex = (v) => String(v).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 import InboundEmail from '../models/InboundEmail.js';
 import { authenticateJWT, requireAdmin } from '../middleware/auth.js';
 import { sendEmail, isEmailEnabled } from '../utils/mailer.js';
@@ -10,15 +12,15 @@ const router = express.Router();
 // Get all inbound emails (with pagination and filtering)
 router.get('/', authenticateJWT, requireAdmin, asyncHandler(async (req, res) => {
   const page = parseInt(req.query.page) || 1;
-  const limit = parseInt(req.query.limit) || 20;
+  const limit = Math.min(parseInt(req.query.limit) || 20, 100);
   const skip = (page - 1) * limit;
   
   const filter = {};
   
   if (req.query.emailType) filter.emailType = req.query.emailType;
   if (req.query.processed !== undefined) filter.processed = req.query.processed === 'true';
-  if (req.query.from) filter.from = new RegExp(req.query.from, 'i');
-  if (req.query.subject) filter.subject = new RegExp(req.query.subject, 'i');
+  if (req.query.from) filter.from = new RegExp(escapeRegex(req.query.from), 'i');
+  if (req.query.subject) filter.subject = new RegExp(escapeRegex(req.query.subject), 'i');
   
   if (req.query.startDate || req.query.endDate) {
     filter.receivedAt = {};
