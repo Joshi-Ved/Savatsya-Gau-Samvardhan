@@ -1,4 +1,4 @@
-import { motion, MotionProps } from 'framer-motion';
+import { motion, MotionProps, useReducedMotion } from 'framer-motion';
 import { cn } from '@/lib/utils';
 import { useTheme } from '@/contexts/ThemeContext';
 
@@ -27,7 +27,8 @@ const AnimatedButton: React.FC<AnimatedButtonProps> = ({
   ...motionProps
 }) => {
   const { config } = useTheme();
-  const shouldAnimate = config.animations;
+  const reduce = useReducedMotion();
+  const shouldAnimate = config.animations && !reduce;
 
   const baseClasses = 'inline-flex items-center justify-center rounded-md font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50';
 
@@ -70,21 +71,10 @@ const AnimatedButton: React.FC<AnimatedButtonProps> = ({
       disabled={disabled}
       className={combinedClasses}
       onClick={onClick}
-      whileHover={{
-        scale: 1.05,
-        boxShadow: '0 10px 20px rgba(0,0,0,0.1)',
-      }}
-      whileTap={{
-        scale: 0.95,
-      }}
-      initial={{ opacity: 0, y: 20 }}
+      whileTap={{ scale: 0.97 }}
+      initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
-      transition={{
-        type: 'spring',
-        stiffness: 300,
-        damping: 20,
-        delay,
-      }}
+      transition={{ duration: 0.25, ease: 'easeOut', delay }}
       {...motionProps}
     >
       {children}
@@ -105,7 +95,8 @@ const AnimatedCard: React.FC<AnimatedCardProps> = ({
   ...motionProps
 }) => {
   const { config } = useTheme();
-  const shouldAnimate = config.animations;
+  const reduce = useReducedMotion();
+  const shouldAnimate = config.animations && !reduce;
 
   const combinedClasses = cn(
     'rounded-lg border bg-card text-card-foreground shadow-sm overflow-hidden',
@@ -123,27 +114,10 @@ const AnimatedCard: React.FC<AnimatedCardProps> = ({
   return (
     <motion.div
       className={combinedClasses}
-      initial={{
-        opacity: 0,
-        y: 50,
-        scale: 0.9,
-      }}
-      animate={{
-        opacity: 1,
-        y: 0,
-        scale: 1,
-      }}
-      transition={{
-        type: 'spring',
-        stiffness: 300,
-        damping: 30,
-        delay,
-      }}
-      whileHover={{
-        y: -5,
-        scale: 1.02,
-        boxShadow: '0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04)',
-      }}
+      initial={{ opacity: 0, y: 16 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.3, ease: 'easeOut', delay }}
+      whileHover={{ y: -2 }}
       {...motionProps}
     >
       {children}
@@ -166,7 +140,8 @@ const AnimatedText: React.FC<AnimatedTextProps> = ({
   ...motionProps
 }) => {
   const { config } = useTheme();
-  const shouldAnimate = config.animations;
+  const reduce = useReducedMotion();
+  const shouldAnimate = config.animations && !reduce;
   const Component = variant;
 
   if (!shouldAnimate) {
@@ -177,28 +152,17 @@ const AnimatedText: React.FC<AnimatedTextProps> = ({
     );
   }
 
+  const MotionComponent = motion[variant] as typeof motion.div;
   return (
-    <motion.div
-      initial={{
-        opacity: 0,
-        y: 30,
-      }}
-      animate={{
-        opacity: 1,
-        y: 0,
-      }}
-      transition={{
-        type: 'spring',
-        stiffness: 300,
-        damping: 30,
-        delay,
-      }}
+    <MotionComponent
+      className={className}
+      initial={{ opacity: 0, y: 12 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.35, ease: 'easeOut', delay }}
       {...motionProps}
     >
-      <Component className={className}>
-        {children}
-      </Component>
-    </motion.div>
+      {children}
+    </MotionComponent>
   );
 };
 
@@ -209,34 +173,10 @@ interface FloatingElementProps {
   yOffset?: number;
 }
 
-const FloatingElement: React.FC<FloatingElementProps> = ({
-  children,
-  className = '',
-  duration = 3,
-  yOffset = 10,
-}) => {
-  const { config } = useTheme();
-  const shouldAnimate = config.animations;
-
-  if (!shouldAnimate) {
-    return <div className={className}>{children}</div>;
-  }
-
-  return (
-    <motion.div
-      className={className}
-      animate={{
-        y: [0, -yOffset, 0],
-      }}
-      transition={{
-        duration,
-        repeat: Infinity,
-        ease: 'easeInOut',
-      }}
-    >
-      {children}
-    </motion.div>
-  );
-};
+/** Kept for compatibility. It used to bob children up and down forever, which made product cards jitter
+ *  under the cursor and cost battery; it now simply renders its children. */
+const FloatingElement: React.FC<FloatingElementProps> = ({ children, className = '' }) => (
+  <div className={className}>{children}</div>
+);
 
 export { AnimatedButton, AnimatedCard, AnimatedText, FloatingElement };
