@@ -1,7 +1,7 @@
 
 import React, { useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
-import { products, getProductsByCategory } from '@/data/products';
+import { useProducts } from '@/hooks/useProducts';
 import ProductImage from '@/components/ui/ProductImage';
 import { Button } from '@/components/ui/button';
 import { useCart, Product } from '@/contexts/CartContext';
@@ -12,13 +12,14 @@ import { Heart } from 'lucide-react';
 const Products = () => {
   const { category } = useParams<{ category?: string }>();
   const { addToCart } = useCart();
+  const { products } = useProducts();
   const { isInWishlist, toggleWishlist } = useWishlist();
   const [activeCategory, setActiveCategory] = useState<string>(category || 'all');
 
 
   const filteredProducts = activeCategory === 'all'
     ? products
-    : getProductsByCategory(activeCategory as 'incense' | 'ghee');
+    : products.filter((p) => p.category === activeCategory);
 
   const handleAddToCart = (product: Product) => {
     addToCart(product, 1);

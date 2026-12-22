@@ -2,7 +2,7 @@
 import React, { useState } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
-import { getProductById } from '@/data/products';
+import { useProducts } from '@/hooks/useProducts';
 import { useCart } from '@/contexts/CartContext';
 import ProductImage from '@/components/ui/ProductImage';
 import { toast } from 'sonner';
@@ -12,10 +12,15 @@ import ReviewForm from '@/components/reviews/ReviewForm';
 const ProductDetail = () => {
   const { productId } = useParams<{ productId: string }>();
   const navigate = useNavigate();
-  const product = productId ? getProductById(productId) : undefined;
+  const { getById, isLive } = useProducts();
+  const product = getById(productId);
   const { addToCart } = useCart();
   const [quantity, setQuantity] = useState(1);
   const [reviewsRefreshTrigger, setReviewsRefreshTrigger] = useState(0);
+
+  if (!product && !isLive) {
+    return <div className="section-container min-h-[60vh]"><div className="h-8 w-48 rounded bg-muted animate-pulse" /></div>;
+  }
 
   if (!product) {
     return (

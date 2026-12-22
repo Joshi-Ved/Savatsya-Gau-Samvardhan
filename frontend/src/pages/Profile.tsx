@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
 import { useWishlist } from '@/contexts/WishlistContext';
 import { Button } from '@/components/ui/button';
@@ -12,11 +13,13 @@ import Wishlist from '@/components/profile/Wishlist';
 import AnimatedPage from '@/components/ui/AnimatedPage';
 import { AnimatedCard, AnimatedText, AnimatedButton } from '@/components/ui/AnimatedComponents';
 import { API_ENDPOINTS } from '@/config/api';
+import { apiFetch } from '@/lib/apiFetch';
 
 const Profile = () => {
   const { user, logout } = useAuth();
   const { getItemCount } = useWishlist();
-  const [activeTab, setActiveTab] = useState('overview');
+  const [searchParams] = useSearchParams();
+  const [activeTab, setActiveTab] = useState(searchParams.get('tab') || 'overview');
   const [orderCount, setOrderCount] = useState(0);
 
   useEffect(() => {
@@ -27,15 +30,11 @@ const Profile = () => {
 
   const fetchOrderCount = async () => {
     try {
-      const { getAccessToken } = await import('@/lib/authToken');
-      const token = getAccessToken();
-      if (!token) return;
-
-      const response = await fetch(API_ENDPOINTS.ORDERS, { headers: { 'Authorization': `Bearer ${token}` } });
-
+      // The API answers { orders, pagination } - the total lives in pagination
+      const response = await apiFetch(`${API_ENDPOINTS.ORDERS}?limit=1`);
       if (response.ok) {
-        const orders = await response.json();
-        setOrderCount(orders.length);
+        const data = await response.json();
+        setOrderCount(data?.pagination?.total ?? (Array.isArray(data) ? data.length : data?.orders?.length ?? 0));
       }
     } catch (error) {
       console.error('Error fetching order count:', error);

@@ -3,7 +3,7 @@ import React, { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Link, useNavigate } from 'react-router-dom';
 import ProductImage from '@/components/ui/ProductImage';
-import { products } from '@/data/products';
+import { useProducts } from '@/hooks/useProducts';
 import { useWishlist } from '@/contexts/WishlistContext';
 import AnimatedPage from '@/components/ui/AnimatedPage';
 import { AnimatedCard, AnimatedText, AnimatedButton, FloatingElement } from '@/components/ui/AnimatedComponents';
@@ -14,6 +14,7 @@ import { Heart } from 'lucide-react';
 const Home = () => {
   const navigate = useNavigate();
   const { isInWishlist, toggleWishlist } = useWishlist();
+  const { products } = useProducts();
   const featuredProducts = products.slice(0, 3);
   const [newsletterEmail, setNewsletterEmail] = useState('');
   const [submittingNewsletter, setSubmittingNewsletter] = useState(false);

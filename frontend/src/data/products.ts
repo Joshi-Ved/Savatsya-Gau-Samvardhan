@@ -52,7 +52,7 @@ export const products: Product[] = [
     name: 'A2 Cow Ghee - 1kg',
     category: 'ghee',
     price: 2200,
-    image: '/images/products/ghee/Ghee-1kg.png',
+    image: '/images/products/ghee/ghee-1kg.png',
     description: 'Pure A2 cow ghee made from the milk of indigenous cows using the traditional bilona method. Rich in nutrients and with a golden hue and nutty aroma. Perfect for cooking, religious rituals, and Ayurvedic remedies.',
     weight: '1kg'
   }

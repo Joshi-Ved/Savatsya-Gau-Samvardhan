@@ -1,6 +1,8 @@
 import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
 import { API_ENDPOINTS } from '@/config/api';
-import { setAccessToken as setToken, clearAccessToken as clearToken } from '@/lib/authToken';
+import { setAccessToken as setToken, clearAccessToken as clearToken, onAccessTokenChange } from '@/lib/authToken';
+import { apiFetch, apiJson } from '@/lib/apiFetch';
+import { toast } from 'sonner';
 
 export interface TwoFactorAuth {
   enabled: boolean;
@@ -56,9 +58,9 @@ type AuthContextType = {
   logout: () => void;
   updatePreferences: (prefs: UserPreferences) => void;
   updateUser: (updates: Partial<Pick<User, 'name' | 'email' | 'phone' | 'profilePicture'>>) => Promise<void>;
-  addAddress: (address: Omit<Address, 'id'>) => void;
-  updateAddress: (id: string, updates: Omit<Address, 'id'>) => void;
-  deleteAddress: (id: string) => void;
+  addAddress: (address: Omit<Address, 'id'>) => Promise<void>;
+  updateAddress: (id: string, updates: Partial<Omit<Address, 'id'>>) => Promise<void>;
+  deleteAddress: (id: string) => Promise<void>;
   checkAuth: () => Promise<void>;
 };
 
@@ -73,6 +75,8 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
 
   useEffect(() => {
     checkAuth();
+    // apiFetch refreshes the token silently; keep React state in step with it
+    return onAccessTokenChange((t) => setAccessToken(t));
   }, []);
 
   const checkAuth = async () => {
@@ -92,21 +96,31 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       if (data && data.accessToken) {
         setAccessToken(data.accessToken);
         setToken(data.accessToken);
-        // Optionally set user from payload
+        setServerError(false);
+        // The refresh response only carries id/email/isAdmin. Load the full profile so the name,
+        // phone and saved addresses from the database are shown after a page reload.
+        let me: any = null;
+        try {
+          const meRes = await fetch(API_ENDPOINTS.USER.ME, { headers: { Authorization: `Bearer ${data.accessToken}` } });
+          if (meRes.ok) me = await meRes.json();
+        } catch (err) {
+          console.warn('Failed to load profile after refresh:', err);
+        }
         setUser({
-          id: data.userId || '',
-          name: data.name || data.email?.split('@')[0] || 'User',
-          email: data.email || '',
-          phone: data.phone || '',
-          profilePicture: data.profilePicture || '',
-          preferences: data.preferences || {
+          id: me?.userId || data.userId || '',
+          name: me?.name || data.name || (me?.email || data.email)?.split('@')[0] || 'User',
+          email: me?.email || data.email || '',
+          avatar: me?.avatar || undefined,
+          phone: me?.phone || '',
+          profilePicture: me?.profilePicture || '',
+          preferences: me?.preferences?.theme ? me.preferences : {
             theme: 'light',
             language: 'en',
             currency: 'INR',
             notifications: { email: true, sms: true, push: true }
           },
-          address: data.address || [],
-          isAdmin: data.isAdmin || false,
+          address: me?.address || [],
+          isAdmin: me?.isAdmin ?? data.isAdmin ?? false,
         });
       } else {
         setUser(null);
@@ -282,27 +296,19 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   };
 
   const updatePreferences = (prefs: UserPreferences) => {
+    const previous = user?.preferences;
     setUser(prev => prev ? { ...prev, preferences: prefs } : prev);
-    if (accessToken) {
-      fetch(API_ENDPOINTS.USER.PREFERENCES, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${accessToken}` },
-        body: JSON.stringify({ preferences: prefs })
-      }).catch((err) => {
+    apiJson(API_ENDPOINTS.USER.PREFERENCES, { method: 'PUT', body: JSON.stringify({ preferences: prefs }) })
+      .catch((err) => {
         console.warn('Failed to sync preferences:', err.message);
+        if (previous) setUser(prev => prev ? { ...prev, preferences: previous } : prev);
+        toast.error('Could not save your preferences. Please try again.');
       });
-    }
   };
 
   const updateUser = async (updates: Partial<Pick<User, 'name' | 'email' | 'phone' | 'profilePicture'>>) => {
-    if (!accessToken) throw new Error('No authentication token found');
-
-    const response = await fetch(API_ENDPOINTS.USER.PROFILE, {
+    const response = await apiFetch(API_ENDPOINTS.USER.PROFILE, {
       method: 'PUT',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${accessToken}`
-      },
       body: JSON.stringify(updates)
     });
 
@@ -315,60 +321,55 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     setUser(prev => prev ? { ...prev, ...updates } : prev);
   };
 
-  const addAddress = (address: Omit<Address, 'id'>) => {
+  // Address changes are applied optimistically, confirmed by the server, and rolled back if the save fails
+  const addAddress = async (address: Omit<Address, 'id'>) => {
+    const id = `addr_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
+    const snapshot = user?.address || [];
     setUser(prev => {
       if (!prev) return prev;
-      const newAddress: Address = { id: `addr_${Date.now()}`, ...address };
-      const addresses = [...(prev.address || [])];
-      if (newAddress.isDefault) {
-        addresses.forEach(a => (a.isDefault = false));
-      }
-      addresses.push(newAddress);
+      const addresses = (prev.address || []).map(a => (address.isDefault ? { ...a, isDefault: false } : a));
+      addresses.push({ id, ...address, isDefault: address.isDefault || addresses.length === 0 });
       return { ...prev, address: addresses };
     });
-    if (accessToken) {
-      fetch(API_ENDPOINTS.USER.ADDRESSES, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${accessToken}` },
-        body: JSON.stringify({ id: `addr_${Date.now()}`, ...address })
-      }).catch((err) => {
-        console.warn('Failed to sync new address:', err.message);
-      });
+    try {
+      const res = await apiJson<{ address: Address }>(API_ENDPOINTS.USER.ADDRESSES, { method: 'POST', body: JSON.stringify({ id, ...address }) });
+      // Adopt exactly what was stored (server may normalise fields / default flag)
+      setUser(prev => prev ? { ...prev, address: (prev.address || []).map(a => (a.id === id ? res.address : (res.address.isDefault ? { ...a, isDefault: false } : a))) } : prev);
+    } catch (err) {
+      setUser(prev => prev ? { ...prev, address: snapshot } : prev);
+      toast.error(err instanceof Error ? err.message : 'Could not save the address');
+      throw err;
     }
   };
 
-  const updateAddress = (id: string, updates: Omit<Address, 'id'>) => {
+  const updateAddress = async (id: string, updates: Partial<Omit<Address, 'id'>>) => {
+    const snapshot = user?.address || [];
     setUser(prev => {
       if (!prev) return prev;
       const addresses = (prev.address || []).map(a => {
-        if (a.id !== id) return a;
-        return { ...a, ...updates };
+        if (a.id === id) return { ...a, ...updates };
+        return updates.isDefault ? { ...a, isDefault: false } : a;
       });
-      if (updates.isDefault) {
-        addresses.forEach(a => { if (a.id !== id) a.isDefault = false; });
-      }
       return { ...prev, address: addresses };
     });
-    if (accessToken) {
-      fetch(API_ENDPOINTS.USER.ADDRESS(id), {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${accessToken}` },
-        body: JSON.stringify(updates)
-      }).catch((err) => {
-        console.warn('Failed to sync address update:', err.message);
-      });
+    try {
+      await apiJson(API_ENDPOINTS.USER.ADDRESS(id), { method: 'PUT', body: JSON.stringify(updates) });
+    } catch (err) {
+      setUser(prev => prev ? { ...prev, address: snapshot } : prev);
+      toast.error(err instanceof Error ? err.message : 'Could not update the address');
+      throw err;
     }
   };
 
-  const deleteAddress = (id: string) => {
+  const deleteAddress = async (id: string) => {
+    const snapshot = user?.address || [];
     setUser(prev => prev ? { ...prev, address: (prev.address || []).filter(a => a.id !== id) } : prev);
-    if (accessToken) {
-      fetch(API_ENDPOINTS.USER.ADDRESS(id), {
-        method: 'DELETE',
-        headers: { Authorization: `Bearer ${accessToken}` }
-      }).catch((err) => {
-        console.warn('Failed to sync address deletion:', err.message);
-      });
+    try {
+      await apiJson(API_ENDPOINTS.USER.ADDRESS(id), { method: 'DELETE' });
+    } catch (err) {
+      setUser(prev => prev ? { ...prev, address: snapshot } : prev);
+      toast.error(err instanceof Error ? err.message : 'Could not delete the address');
+      throw err;
     }
   };
 

@@ -31,6 +31,10 @@ export async function connectDatabase() {
     try {
       const Product = mongoose.model('Product');
       const count = await Product.countDocuments();
+      if (count > 0) {
+        const { fixLegacyImagePaths } = await import('../scripts/seedProducts.js');
+        await fixLegacyImagePaths();
+      }
       if (count === 0) {
         logger.info('database', 'Product collection is empty. Auto-seeding default products...');
         const { seedProductsData } = await import('../scripts/seedProducts.js');
