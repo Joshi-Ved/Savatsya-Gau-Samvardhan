@@ -10,11 +10,10 @@ const subscriberSchema = new mongoose.Schema({
 });
 
 // Generate unsubscribe token before saving
-subscriberSchema.pre('save', function (next) {
+subscriberSchema.pre('save', function () {
   if (!this.unsubscribeToken) {
     this.unsubscribeToken = crypto.randomBytes(32).toString('hex');
   }
-  next();
 });
 
 export default mongoose.model('Subscriber', subscriberSchema);

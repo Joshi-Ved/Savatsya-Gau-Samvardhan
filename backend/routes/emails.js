@@ -169,7 +169,7 @@ router.patch('/:id/classify', authenticateJWT, requireAdmin, asyncHandler(async 
       'metadata.classifiedBy': req.user.userId,
       'metadata.classifiedAt': new Date()
     },
-    { new: true }
+    { returnDocument: 'after' }
   );
   
   if (!email) {

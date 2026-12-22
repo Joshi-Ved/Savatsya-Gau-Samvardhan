@@ -23,7 +23,9 @@ export function validate(schema, { source = 'body' } = {}) {
       return res.status(400).json({ error: 'Validation failed', details: errors });
     }
     // Replace raw input with parsed (and potentially transformed) data
-    req[source] = result.data;
+    // Express 5 makes req.query a read-only getter, so define it on the request instead
+    if (source === 'body') req.body = result.data;
+    else Object.defineProperty(req, source, { value: result.data, writable: true, configurable: true });
     return next();
   };
 }

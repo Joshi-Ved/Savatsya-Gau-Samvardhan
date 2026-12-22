@@ -32,12 +32,11 @@ orderSchema.index({ orderNumber: 1 }, { unique: true });
 orderSchema.index({ status: 1 });
 
 // Generate unique order number before saving
-orderSchema.pre('save', function (next) {
+orderSchema.pre('save', function () {
   if (!this.orderNumber) {
     const randomPart = crypto.randomBytes(4).toString('hex').toUpperCase();
     this.orderNumber = `SGS-${randomPart}`;
   }
-  next();
 });
 
 export default mongoose.model('Order', orderSchema);

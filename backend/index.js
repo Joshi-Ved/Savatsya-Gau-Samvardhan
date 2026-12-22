@@ -8,7 +8,7 @@ import cors from "cors";
 import helmet from "helmet";
 import cookieParser from 'cookie-parser';
 import rateLimit from "express-rate-limit";
-import mongoSanitize from "express-mongo-sanitize";
+import { mongoSanitize } from "./middleware/sanitize.js";
 import mongoose from "mongoose";
 import orderRoutes from './routes/orders.js';
 import authRoutes from './routes/auth.js';

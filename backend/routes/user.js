@@ -82,7 +82,7 @@ router.put('/profile', authenticateJWT, asyncHandler(async (req, res) => {
   if (avatar !== undefined) updates.avatar = avatar;
   if (profilePicture !== undefined) updates.profilePicture = profilePicture;
 
-  const user = await User.findByIdAndUpdate(req.user.userId, updates, { new: true }).lean();
+  const user = await User.findByIdAndUpdate(req.user.userId, updates, { returnDocument: 'after' }).lean();
   logger.info('user', 'Profile updated');
 
   return res.json({ ok: true, user });
@@ -100,7 +100,7 @@ router.post('/avatar', authenticateJWT, upload.single('avatar'), asyncHandler(as
     stream.end(req.file.buffer);
   });
   const url = result.secure_url || result.url;
-  const user = await User.findByIdAndUpdate(req.user.userId, { avatar: url }, { new: true }).lean();
+  const user = await User.findByIdAndUpdate(req.user.userId, { avatar: url }, { returnDocument: 'after' }).lean();
   return res.json({ ok: true, url, user });
 }));
 

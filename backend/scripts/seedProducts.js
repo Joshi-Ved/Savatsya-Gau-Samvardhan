@@ -80,7 +80,7 @@ export const seedProductsData = async (shouldExit = true) => {
             await Product.findOneAndUpdate(
                 { slug: product.slug },
                 product,
-                { upsert: true, new: true, setDefaultsOnInsert: true }
+                { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true }
             );
             console.log(`Synced product: ${product.name}`);
         }

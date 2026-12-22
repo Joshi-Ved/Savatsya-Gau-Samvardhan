@@ -56,7 +56,7 @@ router.put('/:id', authenticateJWT, requireAdmin, asyncHandler(async (req, res) 
     const product = await Product.findByIdAndUpdate(
       req.params.id,
       req.body,
-      { new: true, runValidators: true }
+      { returnDocument: 'after', runValidators: true }
     );
 
     if (!product) {
@@ -75,7 +75,7 @@ router.delete('/:id', authenticateJWT, requireAdmin, asyncHandler(async (req, re
   const product = await Product.findByIdAndUpdate(
     req.params.id,
     { isActive: false },
-    { new: true }
+    { returnDocument: 'after' }
   );
 
   if (!product) {
