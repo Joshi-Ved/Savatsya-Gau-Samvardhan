@@ -1,137 +1,121 @@
-import React, { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useEffect, useRef, useState } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import { Loader2 } from 'lucide-react';
+import { toast } from 'sonner';
 import { useCart } from '@/contexts/CartContext';
 import { useAuth } from '@/contexts/AuthContext';
 import AddressSelection from '@/components/checkout/AddressSelection';
 import OrderSummary from '@/components/checkout/OrderSummary';
-import QRCodePayment from '@/components/checkout/QRCodePayment';
+import PaymentOptions from '@/components/checkout/PaymentOptions';
 import { Button } from '@/components/ui/button';
-import { toast } from 'sonner';
-import { API_ENDPOINTS } from '@/config/api';
 import AnimatedPage from '@/components/ui/AnimatedPage';
+import { API_ENDPOINTS } from '@/config/api';
+import { apiFetch, apiJson } from '@/lib/apiFetch';
+import type { Order } from '@/lib/orders';
 
 const Checkout = () => {
-    const { items, totalPrice, clearCart } = useCart();
-    const { user, isAuthenticated, accessToken } = useAuth();
-    const navigate = useNavigate();
+  const { items, clearCart } = useCart();
+  const { user } = useAuth();
+  const navigate = useNavigate();
+  const [params] = useSearchParams();
 
-    const [step, setStep] = useState<'address' | 'payment'>('address');
-    const [selectedAddressId, setSelectedAddressId] = useState<string | null>(null);
-    const [isProcessing, setIsProcessing] = useState(false);
+  const [step, setStep] = useState<'address' | 'payment'>('address');
+  const [selectedAddressId, setSelectedAddressId] = useState<string | null>(null);
+  const [order, setOrder] = useState<Order | null>(null);
+  const [creating, setCreating] = useState(false);
+  const finished = useRef(false);
+  // Remember what the pending order was created for, so going back and forth never creates duplicates
+  const orderSignature = useRef('');
 
-    useEffect(() => {
-        if (items.length === 0) {
-            navigate('/cart');
-        }
-        // Pre-select default address if available
-        if (user?.address && user.address.length > 0 && !selectedAddressId) {
-            const defaultAddr = user.address.find(a => a.isDefault) || user.address[0];
-            setSelectedAddressId(defaultAddr.id);
-        }
-    }, [items, navigate, user, selectedAddressId]);
+  useEffect(() => {
+    if (params.get('cancelled')) toast.info('PayPal payment was cancelled. You can choose another method.');
+  }, [params]);
 
-    const handleProceedToPayment = () => {
-        if (!selectedAddressId) {
-            toast.error('Please select a shipping address');
-            return;
-        }
-        setStep('payment');
-    };
+  useEffect(() => {
+    if (items.length === 0 && !finished.current) navigate('/cart');
+  }, [items, navigate]);
 
-    const handlePaymentComplete = async () => {
-        if (!isAuthenticated || !user) return;
+  useEffect(() => {
+    if (user?.address?.length && !selectedAddressId) {
+      setSelectedAddressId((user.address.find((a) => a.isDefault) || user.address[0]).id);
+    }
+  }, [user, selectedAddressId]);
 
-        setIsProcessing(true);
-        try {
-            const orderItems = items.map(item => ({
-                productId: item.product.id,
-                productName: item.product.name,
-                quantity: item.quantity,
-                price: item.product.price
-            }));
+  const signature = JSON.stringify([selectedAddressId, items.map((i) => [i.product.id, i.quantity])]);
 
-            const token = accessToken;
-            const response = await fetch(API_ENDPOINTS.ORDERS, {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'Authorization': `Bearer ${token}`
-                },
-                body: JSON.stringify({
-                    items: orderItems,
-                    total: totalPrice,
-                    status: 'completed',
-                    addressId: selectedAddressId
-                })
-            });
+  const handleProceedToPayment = async () => {
+    if (!selectedAddressId) return toast.error('Please select a shipping address');
+    if (order && orderSignature.current === signature) return setStep('payment');
 
-            if (!response.ok) {
-                const errorData = await response.json();
-                throw new Error(errorData.error || 'Failed to create order');
-            }
+    setCreating(true);
+    try {
+      // The cart changed since the last attempt: drop the stale unpaid order first
+      if (order) await apiFetch(API_ENDPOINTS.ORDER_CANCEL(order._id), { method: 'POST' }).catch(() => undefined);
+      const res = await apiJson<{ order: Order }>(API_ENDPOINTS.ORDERS, {
+        method: 'POST',
+        // Only ids and quantities are sent: the server prices the order from the database
+        body: JSON.stringify({ items: items.map((i) => ({ productId: i.product.id, quantity: i.quantity })), addressId: selectedAddressId }),
+      });
+      orderSignature.current = signature;
+      setOrder(res.order);
+      setStep('payment');
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Could not create your order');
+    } finally {
+      setCreating(false);
+    }
+  };
 
-            const orderResult = await response.json();
-            toast.success('Order placed successfully!');
-            clearCart();
+  const complete = (placed: Order, awaiting = false) => {
+    finished.current = true;
+    clearCart();
+    toast.success(awaiting ? 'Payment reference received' : 'Payment successful — order confirmed!');
+    navigate(`/checkout-success?orderId=${placed._id}`, { state: { orderId: placed._id }, replace: true });
+  };
 
-            navigate('/checkout-success', {
-                state: {
-                    orderId: orderResult.order._id,
-                    orderTotal: totalPrice
-                }
-            });
+  return (
+    <AnimatedPage>
+      <div className="section-container py-8">
+        <h1 className="mb-8 font-serif text-3xl text-foreground">Checkout</h1>
 
-        } catch (error) {
-            console.error('Error creating order:', error);
-            toast.error(error instanceof Error ? error.message : 'Failed to process order');
-        } finally {
-            setIsProcessing(false);
-        }
-    };
-
-    return (
-        <AnimatedPage>
-            <div className="section-container py-8">
-                <h1 className="text-3xl font-serif text-sawatsya-wood mb-8">Checkout</h1>
-
-                <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-                    <div className="lg:col-span-2 space-y-8">
-                        {step === 'address' ? (
-                            <div className="bg-card rounded-lg p-6 shadow-sm border border-border">
-                                <AddressSelection
-                                    selectedAddressId={selectedAddressId}
-                                    onSelectAddress={setSelectedAddressId}
-                                />
-                                <div className="mt-6 flex justify-end">
-                                    <Button onClick={handleProceedToPayment} size="lg">
-                                        Proceed to Payment
-                                    </Button>
-                                </div>
-                            </div>
-                        ) : (
-                            <div className="bg-card rounded-lg p-6 shadow-sm border border-border">
-                                <div className="flex items-center justify-between mb-6">
-                                    <h2 className="text-xl font-serif font-medium">Payment</h2>
-                                    <Button variant="ghost" onClick={() => setStep('address')}>Change Address</Button>
-                                </div>
-                                <QRCodePayment
-                                    amount={totalPrice}
-                                    onPaymentComplete={handlePaymentComplete}
-                                    onCancel={() => setStep('address')}
-                                />
-                            </div>
-                        )}
-                    </div>
-
-                    <div className="lg:col-span-1">
-                        <div className="sticky top-24">
-                            <OrderSummary />
-                        </div>
-                    </div>
+        <div className="grid grid-cols-1 gap-8 lg:grid-cols-3">
+          <div className="space-y-8 lg:col-span-2">
+            {step === 'address' || !order ? (
+              <div className="rounded-2xl border border-border bg-card p-6 shadow-sm">
+                <AddressSelection selectedAddressId={selectedAddressId} onSelectAddress={setSelectedAddressId} />
+                <div className="mt-6 flex justify-end">
+                  <Button onClick={handleProceedToPayment} size="lg" disabled={creating}>
+                    {creating && <Loader2 className="animate-spin" />} Proceed to Payment
+                  </Button>
                 </div>
+              </div>
+            ) : (
+              <div className="rounded-2xl border border-border bg-card p-6 shadow-sm">
+                <div className="mb-6 flex items-center justify-between">
+                  <div>
+                    <h2 className="font-serif text-xl font-medium">Payment</h2>
+                    <p className="text-sm text-muted-foreground">Order {order.orderNumber}</p>
+                  </div>
+                  <Button variant="ghost" onClick={() => setStep('address')}>Change address / cart</Button>
+                </div>
+                <PaymentOptions
+                  order={order}
+                  onPaid={(o) => complete(o)}
+                  onAwaitingVerification={(o) => complete(o, true)}
+                />
+              </div>
+            )}
+          </div>
+
+          <div className="lg:col-span-1">
+            <div className="sticky top-24">
+              <OrderSummary />
             </div>
-        </AnimatedPage>
-    );
+          </div>
+        </div>
+      </div>
+    </AnimatedPage>
+  );
 };
 
 export default Checkout;

@@ -1,4 +1,39 @@
 // -----------------------------------------------------------------------------
+// WEB PUSH (order confirmations / shipping updates)
+// -----------------------------------------------------------------------------
+self.addEventListener('push', (event) => {
+  let data = {};
+  try { data = event.data ? event.data.json() : {}; } catch (e) { data = { body: event.data && event.data.text() }; }
+  const title = data.title || 'Savatsya Gau Samvardhan';
+  event.waitUntil(
+    self.registration.showNotification(title, {
+      body: data.body || '',
+      icon: '/images/icon-192.png',
+      badge: '/images/icon-192.png',
+      tag: data.tag,          // same tag replaces an older notification for the same order
+      renotify: !!data.tag,
+      data: { url: data.url || '/' },
+    })
+  );
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const target = new URL((event.notification.data && event.notification.data.url) || '/', self.location.origin).href;
+  event.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((windows) => {
+      for (const w of windows) {
+        if (w.url === target && 'focus' in w) return w.focus();
+      }
+      for (const w of windows) {
+        if ('navigate' in w && 'focus' in w) return w.navigate(target).then((c) => c && c.focus());
+      }
+      return self.clients.openWindow(target);
+    })
+  );
+});
+
+// -----------------------------------------------------------------------------
 // DEVELOPMENT SAFETY GUARD
 // -----------------------------------------------------------------------------
 // Check if running on localhost to prevent caching issues during development
@@ -34,7 +69,7 @@ if (isLocalhost) {
   // PRODUCTION SERVICE WORKER LOGIC
   // ---------------------------------------------------------------------------
 
-  const CACHE_NAME = 'sawatsya-v2';
+  const CACHE_NAME = 'sawatsya-v3';
   const urlsToCache = [
     '/',
     '/index.html',

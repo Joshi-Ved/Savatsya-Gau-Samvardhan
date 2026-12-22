@@ -21,6 +21,7 @@ const ResetPassword = lazy(() => import("./pages/ResetPassword"));
 const Profile = lazy(() => import("./pages/Profile"));
 const CheckoutSuccess = lazy(() => import("./pages/CheckoutSuccess"));
 const Checkout = lazy(() => import("./pages/Checkout"));
+const PayPalReturn = lazy(() => import("./pages/PayPalReturn"));
 const NotFound = lazy(() => import("./pages/NotFound"));
 const AdminLayout = lazy(() => import("./pages/admin/AdminLayout"));
 const ProductList = lazy(() => import("./pages/admin/ProductList"));
@@ -112,7 +113,15 @@ const App = () => (
                               </RequireAuth>
                             }
                           />
-                          <Route path="/checkout-success" element={<CheckoutSuccess />} />
+                          <Route
+                            path="/checkout/paypal-return"
+                            element={
+                              <RequireAuth>
+                                <PayPalReturn />
+                              </RequireAuth>
+                            }
+                          />
+                          <Route path="/checkout-success" element={<RequireAuth><CheckoutSuccess /></RequireAuth>} />
 
                           {/* Admin Routes */}
                           <Route path="/admin" element={
