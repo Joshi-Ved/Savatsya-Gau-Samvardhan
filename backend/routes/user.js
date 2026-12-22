@@ -3,7 +3,9 @@ import crypto from 'crypto';
 import bcrypt from 'bcryptjs';
 import { authenticateJWT } from '../middleware/auth.js';
 import { asyncHandler } from '../middleware/errorHandler.js';
+import { z } from 'zod';
 import User from '../models/User.js';
+import { validate } from '../middleware/validate.js';
 import multer from 'multer';
 import cloudinary from '../utils/cloudinary.js';
 import logger from '../utils/logger.js';
@@ -82,7 +84,16 @@ router.put('/profile', authenticateJWT, asyncHandler(async (req, res) => {
   if (avatar !== undefined) updates.avatar = avatar;
   if (profilePicture !== undefined) updates.profilePicture = profilePicture;
 
-  const user = await User.findByIdAndUpdate(req.user.userId, updates, { returnDocument: 'after' }).lean();
+  if (updates.email) {
+    const taken = await User.exists({ email: updates.email, _id: { $ne: req.user.userId } });
+    if (taken) return res.status(409).json({ error: 'That email is already in use' });
+  }
+  // Never send credentials/secrets back to the browser
+  const user = await User.findByIdAndUpdate(req.user.userId, updates, {
+    returnDocument: 'after',
+    select: '-password -refreshTokens -passwordResetToken -passwordResetExpires -twoFactorAuth.backupCodes',
+  }).lean();
+  if (!user) return res.status(404).json({ error: 'User not found' });
   logger.info('user', 'Profile updated');
 
   return res.json({ ok: true, user });
@@ -105,6 +116,32 @@ router.post('/avatar', authenticateJWT, upload.single('avatar'), asyncHandler(as
 }));
 
 
+// --- Cart sync: the cart is kept per account so it survives refreshes, devices and re-logins ---
+const cartSchema = z.object({
+  items: z.array(z.object({
+    productId: z.string().min(1).max(64),
+    quantity: z.number().int().min(1).max(99),
+  })).max(100),
+});
+
+router.get('/cart', authenticateJWT, asyncHandler(async (req, res) => {
+  const user = await User.findById(req.user.userId).select('cart').lean();
+  if (!user) return res.status(404).json({ error: 'User not found' });
+  res.json({ items: (user.cart || []).map(({ productId, quantity }) => ({ productId, quantity })) });
+}));
+
+router.put('/cart', authenticateJWT, validate(cartSchema), asyncHandler(async (req, res) => {
+  // Collapse duplicate lines so the stored cart is always one row per product
+  const merged = new Map();
+  for (const { productId, quantity } of req.body.items) {
+    merged.set(productId, Math.min((merged.get(productId) || 0) + quantity, 99));
+  }
+  const items = [...merged].map(([productId, quantity]) => ({ productId, quantity }));
+  const user = await User.findByIdAndUpdate(req.user.userId, { $set: { cart: items } }, { returnDocument: 'after', select: 'cart' }).lean();
+  if (!user) return res.status(404).json({ error: 'User not found' });
+  res.json({ items });
+}));
+
 router.put('/preferences', authenticateJWT, asyncHandler(async (req, res) => {
   const { preferences, uiConfig } = req.body;
   const user = await User.findById(req.user.userId);
@@ -116,36 +153,48 @@ router.put('/preferences', authenticateJWT, asyncHandler(async (req, res) => {
 }));
 
 
-router.post('/addresses', authenticateJWT, asyncHandler(async (req, res) => {
-  const addr = req.body;
+const addressSchema = z.object({
+  id: z.string().regex(/^addr_[A-Za-z0-9_-]{1,40}$/).optional(),
+  label: z.string().trim().max(40).optional(),
+  street: z.string().trim().min(1, 'Street is required').max(200),
+  city: z.string().trim().min(1, 'City is required').max(80),
+  state: z.string().trim().min(1, 'State is required').max(80),
+  pincode: z.string().trim().regex(/^\d{6}$/, 'PIN code must be 6 digits'),
+  isDefault: z.boolean().optional(),
+});
+
+router.post('/addresses', authenticateJWT, validate(addressSchema), asyncHandler(async (req, res) => {
   const user = await User.findById(req.user.userId);
   if (!user) return res.status(404).json({ error: 'User not found' });
-  if (addr.isDefault) {
-    user.address.forEach(a => a.isDefault = false);
-  }
+  // The id the UI generated is kept so UI and database always refer to the same address
+  const id = req.body.id && !user.address.some((a) => a.id === req.body.id) ? req.body.id : `addr_${crypto.randomBytes(6).toString('hex')}`;
+  const isFirst = user.address.length === 0;
+  const addr = { ...req.body, id, isDefault: isFirst || !!req.body.isDefault };
+  if (addr.isDefault) user.address.forEach((a) => { a.isDefault = false; });
   user.address.push(addr);
   await user.save();
-  return res.status(201).json({ ok: true });
+  return res.status(201).json({ ok: true, address: addr });
 }));
 
-router.put('/addresses/:id', authenticateJWT, asyncHandler(async (req, res) => {
-  const { id } = req.params;
-  const updates = req.body;
+router.put('/addresses/:id', authenticateJWT, validate(addressSchema.partial()), asyncHandler(async (req, res) => {
   const user = await User.findById(req.user.userId);
   if (!user) return res.status(404).json({ error: 'User not found' });
-  user.address = user.address.map(a => a.id === id ? { ...a.toObject(), ...updates } : a);
-  if (updates.isDefault) {
-    user.address.forEach(a => { if (a.id !== id) a.isDefault = false; });
-  }
+  const addr = user.address.find((a) => a.id === req.params.id);
+  if (!addr) return res.status(404).json({ error: 'Address not found' });
+  const { id: _ignored, ...updates } = req.body;
+  Object.assign(addr, updates);
+  if (updates.isDefault) user.address.forEach((a) => { if (a.id !== addr.id) a.isDefault = false; });
   await user.save();
-  return res.json({ ok: true });
+  return res.json({ ok: true, address: addr });
 }));
 
 router.delete('/addresses/:id', authenticateJWT, asyncHandler(async (req, res) => {
-  const { id } = req.params;
   const user = await User.findById(req.user.userId);
   if (!user) return res.status(404).json({ error: 'User not found' });
-  user.address = user.address.filter(a => a.id !== id);
+  const before = user.address.length;
+  user.address = user.address.filter((a) => a.id !== req.params.id);
+  if (user.address.length === before) return res.status(404).json({ error: 'Address not found' });
+  if (user.address.length && !user.address.some((a) => a.isDefault)) user.address[0].isDefault = true;
   await user.save();
   return res.json({ ok: true });
 }));

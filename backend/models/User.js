@@ -64,7 +64,13 @@ const userSchema = new mongoose.Schema({
   address: [addressSchema],
   preferences: { type: preferencesSchema, default: () => ({}) },
   uiConfig: { type: uiConfigSchema, default: () => ({}) },
-  cart: [{ type: Object }],
+  cart: {
+    type: [new mongoose.Schema({
+      productId: { type: String, required: true }, // product slug or ObjectId string
+      quantity: { type: Number, required: true, min: 1, max: 99 },
+    }, { _id: false })],
+    default: [],
+  },
 
   // Password reset functionality
   passwordResetToken: { type: String },
